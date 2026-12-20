@@ -98,6 +98,9 @@ internal sealed class SnowOverlayWindow : Window
         SetWindowLongPtr(handle, GwlExStyle,
             new IntPtr(style | WsExTransparent | WsExToolWindow | WsExLayered | WsExNoActivate));
         var bounds = _screen.Bounds;
+        var scale = Math.Max(GetDpiForWindow(handle) / 96d, 0.1);
+        Width = bounds.Width / scale;
+        Height = bounds.Height / scale;
         SetWindowPos(handle, HwndTopmost, bounds.Left, bounds.Top, bounds.Width, bounds.Height,
             SwpNoActivate | SwpShowWindow);
     }
@@ -107,6 +110,9 @@ internal sealed class SnowOverlayWindow : Window
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr value);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hWnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
@@ -126,7 +132,7 @@ internal sealed class SnowOverlayView : FrameworkElement
 
     private readonly Forms.Screen _screen;
     private readonly Random _random = new();
-    private readonly List<Flake> _flakes;
+    private readonly List<Flake> _flakes = [];
     private readonly double[] _snowDepth = Enumerable.Repeat(3d, 100).ToArray();
     private readonly double[] _treePositions =
     [
@@ -163,14 +169,6 @@ internal sealed class SnowOverlayView : FrameworkElement
     public SnowOverlayView(Forms.Screen screen)
     {
         _screen = screen;
-        _flakes = Enumerable.Range(0, 160).Select(_ => new Flake
-        {
-            X = Between(0, Math.Max(screen.Bounds.Width, 1)),
-            Y = Between(0, Math.Max(screen.Bounds.Height, 1)),
-            Radius = Between(1.2, 3.2),
-            Speed = Between(18, 55),
-            Phase = Between(0, Math.PI * 2)
-        }).ToList();
         IsHitTestVisible = false;
     }
 
@@ -180,6 +178,17 @@ internal sealed class SnowOverlayView : FrameworkElement
         _windowScaleY = Math.Max(VisualTreeHelper.GetDpi(this).DpiScaleY, 0.1);
         var width = Math.Max(ActualWidth, 1);
         var height = Math.Max(ActualHeight, 1);
+        if (_flakes.Count == 0)
+        {
+            _flakes.AddRange(Enumerable.Range(0, 160).Select(_ => new Flake
+            {
+                X = Between(0, width),
+                Y = Between(0, height),
+                Radius = Between(1.2, 3.2),
+                Speed = Between(18, 55),
+                Phase = Between(0, Math.PI * 2)
+            }));
+        }
         _groundY = Math.Max(0, _screen.Bounds.Bottom - _screen.WorkingArea.Bottom) / _windowScaleY + 10;
         _lightTop = height - (_screen.WorkingArea.Top - _screen.Bounds.Top) / _windowScaleY - 8;
         delta = Math.Clamp(delta, 0, 0.1);
@@ -226,7 +235,7 @@ internal sealed class SnowOverlayView : FrameworkElement
         base.OnRender(dc);
         var width = Math.Max(ActualWidth, 1);
         var height = Math.Max(ActualHeight, 1);
-        dc.PushTransform(new ScaleTransform(1, -1, 0, height));
+        dc.PushTransform(new ScaleTransform(1, -1, 0, height / 2));
 
         foreach (var flake in _flakes)
             dc.DrawEllipse(SnowBrush, null, new Point(flake.X, flake.Y), flake.Radius, flake.Radius);
