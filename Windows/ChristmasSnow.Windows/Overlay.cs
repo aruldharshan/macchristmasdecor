@@ -464,12 +464,12 @@ internal sealed class SnowOverlayView : FrameworkElement
     private void DrawSantaFlyby(DrawingContext dc, double width, double height)
     {
         var phase = _elapsed % 75 - 5;
-        if (phase < 0 || phase >= 24)
+        if (phase < 0 || phase >= 21)
             return;
 
         var desktop = Forms.Screen.AllScreens.Select(screen => screen.Bounds)
             .Aggregate(PixelRectangle.Union);
-        var x = (desktop.Left - 650 + (desktop.Width + 1300) * phase / 24 - _screen.Bounds.Left) / _windowScaleX;
+        var x = (desktop.Left - 650 + (desktop.Width + 1300) * phase / 21 - _screen.Bounds.Left) / _windowScaleX;
         if (x < -420 || x > width + 280)
             return;
 
