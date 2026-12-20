@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aruldharshan/macchristmasdecor/releases/latest/download/Christmas-Snow-macOS-universal.zip"><strong>⬇️ Download the latest app</strong></a>
+  <a href="https://github.com/aruldharshan/macchristmasdecor/releases/download/v1.0.0/Christmas-Snow-macOS-universal.zip"><strong>⬇️ Download the latest app</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/aruldharshan/macchristmasdecor/releases/latest">Release notes</a>
 </p>
@@ -29,7 +29,7 @@ so you can keep using your Mac normally.
 
 ## Download and install
 
-1. **[Download Christmas Snow](https://github.com/aruldharshan/macchristmasdecor/releases/latest/download/Christmas-Snow-macOS-universal.zip)**.
+1. **[Download Christmas Snow](https://github.com/aruldharshan/macchristmasdecor/releases/download/v1.0.0/Christmas-Snow-macOS-universal.zip)**.
 2. Unzip the download.
 3. Move **Christmas Snow.app** into **Applications**, then open it.
 4. Find the snowflake in the menu bar to pause or quit the overlay.
@@ -38,8 +38,8 @@ so you can keep using your Mac normally.
 
 The Windows app is a separate native build, with falling snow, decorated trees,
 hanging lights, Santa flybys, and a notification-area menu to pause or quit.
-When a Windows-enabled release is published, download
-[`Christmas-Snow-Windows-x64.zip`](https://github.com/aruldharshan/macchristmasdecor/releases/latest/download/Christmas-Snow-Windows-x64.zip),
+Download the Windows build
+[`Christmas-Snow-Windows-x64.zip`](https://github.com/aruldharshan/macchristmasdecor/releases/download/v1.0.2/Christmas-Snow-Windows-x64.zip),
 extract it, and run **ChristmasSnow.exe**. Use its snowflake notification-area
 icon to pause, resume, or quit. The self-contained build does not require a
 separate .NET installation.
