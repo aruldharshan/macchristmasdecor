@@ -1,10 +1,11 @@
-using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 using Application = System.Windows.Application;
+using CompositionTarget = System.Windows.Media.CompositionTarget;
 using Forms = System.Windows.Forms;
+using RenderingEventArgs = System.Windows.Media.RenderingEventArgs;
 
 namespace ChristmasSnow.Windows;
 
@@ -14,8 +15,7 @@ public partial class App : Application
     private Forms.NotifyIcon? _trayIcon;
     private Icon? _icon;
     private Forms.ToolStripMenuItem? _pauseItem;
-    private DispatcherTimer? _timer;
-    private long _lastTick;
+    private TimeSpan? _lastRenderingTime;
     private bool _paused;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -42,20 +42,15 @@ public partial class App : Application
         };
         _trayIcon.DoubleClick += (_, _) => TogglePause();
 
-        _lastTick = Stopwatch.GetTimestamp();
-        _timer = new DispatcherTimer(DispatcherPriority.Render)
-        {
-            Interval = TimeSpan.FromMilliseconds(33)
-        };
-        _timer.Tick += (_, _) => Animate();
-        _timer.Start();
+        _lastRenderingTime = null;
+        CompositionTarget.Rendering += Animate;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
-        _timer?.Stop();
+        CompositionTarget.Rendering -= Animate;
         if (_trayIcon is not null)
         {
             _trayIcon.Visible = false;
@@ -77,16 +72,24 @@ public partial class App : Application
         if (_pauseItem is not null)
             _pauseItem.Text = _paused ? "Resume Snow" : "Pause Snow";
         _overlays?.SetPaused(_paused);
-        _lastTick = Stopwatch.GetTimestamp();
+        _lastRenderingTime = null;
     }
 
-    private void Animate()
+    private void Animate(object? sender, EventArgs e)
     {
-        var now = Stopwatch.GetTimestamp();
-        var delta = Math.Min(Stopwatch.GetElapsedTime(_lastTick, now).TotalSeconds, 0.1);
-        _lastTick = now;
+        if (e is not RenderingEventArgs renderingArgs)
+            return;
+        var now = renderingArgs.RenderingTime;
+        if (_lastRenderingTime is not { } lastRenderingTime)
+        {
+            _lastRenderingTime = now;
+            return;
+        }
+
+        var elapsed = now - lastRenderingTime;
+        _lastRenderingTime = now;
         if (!_paused)
-            _overlays?.Tick(delta);
+            _overlays?.Tick(elapsed.TotalSeconds);
     }
 
     private static Icon CreateTrayIcon()

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using Forms = System.Windows.Forms;
@@ -142,29 +143,64 @@ internal sealed class SnowOverlayView : FrameworkElement
     private List<Rect> _windowEdges = [];
     private double _elapsed;
     private double _windowCheck;
+    private bool _windowScanInProgress;
     private double _windowScaleX = 1;
     private double _windowScaleY = 1;
     private double _groundY;
     private double _lightTop;
+    private DrawingGroup? _lightWiringArtwork;
+    private Point[] _lightBulbPositions = [];
+    private double _lightCacheWidth = double.NaN;
+    private double _lightCacheTop = double.NaN;
 
     private static readonly Brush SnowBrush = FrozenBrush(210, 255, 255, 255);
     private static readonly Brush GreenWireBrush = FrozenBrush(230, 26, 64, 38);
+    private static readonly Pen LightWirePen = FrozenPen(GreenWireBrush, 2);
     private static readonly Brush GoldBrush = FrozenBrush(255, 255, 204, 102);
     private static readonly Brush RedBrush = FrozenBrush(255, 204, 40, 55);
     private static readonly Brush TreeGreenBrush = FrozenBrush(245, 13, 97, 51);
     private static readonly Brush TreeGreenLightBrush = FrozenBrush(245, 13, 110, 56);
+    private static readonly Pen TreeStrandPen = FrozenPen(FrozenBrush(130, 255, 204, 102), 0.6);
+    private static readonly StreamGeometry TreeStarGeometry = CreateTreeStarGeometry();
+    private static readonly DrawingGroup TreeStructureArtwork = CreateTreeStructureArtwork();
     private static readonly Brush TrunkBrush = FrozenBrush(255, 120, 78, 42);
-    private static readonly Brush SantaRedBrush = FrozenBrush(255, 153, 33, 54);
-    private static readonly Brush SantaDarkRedBrush = FrozenBrush(255, 83, 22, 38);
+    private static readonly Brush SantaRedBrush = FrozenBrush(255, 87, 19, 33);
+    private static readonly Brush SantaDarkRedBrush = FrozenBrush(255, 36, 11, 20);
     private static readonly Brush CreamBrush = FrozenBrush(255, 227, 222, 201);
     private static readonly Brush CharcoalBrush = FrozenBrush(255, 31, 36, 41);
     private static readonly Brush FaceBrush = FrozenBrush(255, 173, 138, 109);
+    private static readonly Brush SantaGoldBrush = FrozenBrush(255, 201, 168, 110);
+    private static readonly Brush SantaOutlineBrush = FrozenBrush(140, 201, 168, 110);
     private static readonly Brush[] LightBrushes =
     [
         FrozenBrush(255, 250, 57, 57), FrozenBrush(255, 255, 213, 62),
         FrozenBrush(255, 60, 207, 99), FrozenBrush(255, 65, 209, 224),
         FrozenBrush(255, 176, 113, 237)
     ];
+    private static readonly BitmapSource[] LightBulbSprites = LightBrushes.Select(CreateLightBulbSprite).ToArray();
+    private static readonly BitmapSource RedGlowSprite = CreateGlowSprite(RedBrush, 9);
+    private static readonly BitmapSource GoldGlowSprite = CreateGlowSprite(GoldBrush, 9);
+    private static readonly Pen SantaReinsPen = FrozenPen(SantaGoldBrush, 0.9);
+    private static readonly StreamGeometry SantaReinsGeometry = CreatePath(new Point(103, 82), false, false,
+        context => context.BezierTo(new Point(414, 93), new Point(215, 45), new Point(320, 66), true, false));
+    private static readonly Pen SantaFlourishPen = FrozenPen(SantaGoldBrush, 0.9);
+    private static readonly StreamGeometry SantaFlourishGeometry = CreatePath(new Point(17, 29), false, false,
+        context => context.BezierTo(new Point(91, 29), new Point(52, 14), new Point(63, 43), true, false));
+    private static readonly Pen SantaAccentPen = FrozenPen(SantaGoldBrush, 2);
+    private static readonly StreamGeometry SantaLeftAccentGeometry = CreatePath(new Point(9, 20), false, false,
+        context => context.LineTo(new Point(5, 6), true, false));
+    private static readonly StreamGeometry SantaRightAccentGeometry = CreatePath(new Point(99, 24), false, false,
+        context => context.LineTo(new Point(104, 6), true, false));
+    private static readonly Pen SantaRunnerPen = FrozenPen(SantaGoldBrush, 2);
+    private static readonly StreamGeometry SantaRunnerGeometry = CreatePath(new Point(-30, 10), false, false,
+        context =>
+        {
+            context.BezierTo(new Point(120, 7), new Point(-8, -1), new Point(95, 1), true, false);
+            context.BezierTo(new Point(142, 27), new Point(140, 12), new Point(151, 25), true, false);
+        });
+    private static readonly DrawingGroup ReindeerArtwork = CreateReindeerArtwork();
+    private static readonly DrawingGroup[] ReindeerPoses = CreateReindeerPoses();
+    private static readonly DrawingGroup SantaArtwork = CreateSantaArtwork();
 
     public SnowOverlayView(Forms.Screen screen)
     {
@@ -180,23 +216,27 @@ internal sealed class SnowOverlayView : FrameworkElement
         var height = Math.Max(ActualHeight, 1);
         if (_flakes.Count == 0)
         {
-            _flakes.AddRange(Enumerable.Range(0, 160).Select(_ => new Flake
+            _flakes.AddRange(Enumerable.Range(0, 100).Select(_ =>
             {
-                X = Between(0, width),
-                Y = Between(0, height),
-                Radius = Between(1.2, 3.2),
-                Speed = Between(18, 55),
-                Phase = Between(0, Math.PI * 2)
+                var radius = Between(1.2, 3.2);
+                return new Flake
+                {
+                    X = Between(0, width),
+                    Y = Between(0, height),
+                    Radius = radius,
+                    Speed = 14 + radius * 10 + Between(0, 8),
+                    Phase = Between(0, Math.PI * 2)
+                };
             }));
         }
         _groundY = Math.Max(0, _screen.Bounds.Bottom - _screen.WorkingArea.Bottom) / _windowScaleY + 10;
         _lightTop = height - (_screen.WorkingArea.Top - _screen.Bounds.Top) / _windowScaleY - 8;
-        delta = Math.Clamp(delta, 0, 0.1);
         _elapsed += delta;
         foreach (var flake in _flakes)
         {
             flake.Y -= flake.Speed * delta;
-            flake.X += Math.Sin(_elapsed + flake.Phase) * delta * 9;
+            flake.X += (Math.Sin(_elapsed * 0.55 + flake.Phase) * 10
+                + Math.Sin(_elapsed * 0.18 + flake.Phase * 0.35) * 4) * delta;
             var bin = SnowBin(flake.X, width);
             if (flake.Y <= _groundY + _snowDepth[bin])
             {
@@ -222,12 +262,33 @@ internal sealed class SnowOverlayView : FrameworkElement
                 _snowDepth[i] = Math.Max(3, _snowDepth[i] - delta * 24);
         }
 
-        if (_elapsed - _windowCheck > 0.5)
+        if (_elapsed - _windowCheck > 1.0 && !_windowScanInProgress)
         {
-            _windowEdges = FindWindowEdges(width, height);
             _windowCheck = _elapsed;
+            _windowScanInProgress = true;
+            _ = UpdateWindowEdgesAsync(width, height, ActualHeight, _windowScaleX, _windowScaleY);
         }
         InvalidateVisual();
+    }
+
+    private async Task UpdateWindowEdgesAsync(double width, double height, double actualHeight,
+        double scaleX, double scaleY)
+    {
+        try
+        {
+            _windowEdges = await Task.Run(() =>
+                FindWindowEdges(width, height, actualHeight, scaleX, scaleY));
+            InvalidateVisual();
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Trace.WriteLine(exception);
+        }
+        finally
+        {
+            _windowScanInProgress = false;
+            _windowCheck = _elapsed;
+        }
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -273,52 +334,88 @@ internal sealed class SnowOverlayView : FrameworkElement
     {
         var baseY = _groundY + _snowDepth[SnowBin(x, width)];
         dc.PushTransform(new MatrixTransform(new Matrix(scale, 0, 0, scale, x, baseY)));
-        dc.DrawRectangle(TrunkBrush, null, new Rect(-4, 0, 8, 17));
-        for (var tier = 0; tier < 3; tier++)
-        {
-            var y = 10 + tier * 17;
-            var halfWidth = 30 - tier * 6;
-            dc.DrawGeometry(tier == 0 ? TreeGreenBrush : TreeGreenLightBrush, null,
-                Polygon(new Point(-halfWidth, y), new Point(halfWidth, y), new Point(0, y + 32)));
-        }
-
+        dc.DrawDrawing(TreeStructureArtwork);
         for (var tier = 0; tier < 3; tier++)
         {
             var y = 22 + tier * 18;
             var halfWidth = 20 - tier * 6;
-            var strand = new StreamGeometry();
-            using (var context = strand.Open())
-            {
-                context.BeginFigure(new Point(-halfWidth, y), false, false);
-                context.BezierTo(new Point(halfWidth, y),
-                    new Point(-halfWidth / 3, y - 4), new Point(halfWidth / 3, y - 4), true, false);
-            }
-            strand.Freeze();
-            dc.DrawGeometry(null, new Pen(FrozenBrush(130, 255, 204, 102), 0.6), strand);
             for (var bulb = 0; bulb < 5 - tier; bulb++)
             {
                 var t = bulb / (double)(4 - tier);
                 var point = new Point(-halfWidth + t * 2 * halfWidth, y - 12 * t * (1 - t));
                 var brightness = 0.5 + 0.5 * (0.5 + 0.5 *
                     Math.Sin(_elapsed * 1.8 - x / 100 - tier * 0.7 - bulb * 0.6));
-                DrawGlow(dc, point, bulb % 3 == 0 ? RedBrush : GoldBrush, brightness, 9, 6, 4);
+                DrawTreeGlow(dc, point, bulb % 3 == 0 ? RedBrush : GoldBrush, brightness);
             }
         }
 
-        DrawGlow(dc, new Point(0, 76), GoldBrush, 0.8 + 0.2 * Math.Sin(_elapsed * 1.4 + x / 100), 9, 6, 4);
+        DrawTreeGlow(dc, new Point(0, 76), GoldBrush, 0.8 + 0.2 * Math.Sin(_elapsed * 1.4 + x / 100));
+        dc.DrawGeometry(GoldBrush, null, TreeStarGeometry);
+        dc.Pop();
+    }
+
+    private static DrawingGroup CreateTreeStructureArtwork()
+    {
+        var drawing = new DrawingGroup();
+        using (var dc = drawing.Open())
+        {
+            dc.DrawRectangle(TrunkBrush, null, new Rect(-4, 0, 8, 17));
+            for (var tier = 0; tier < 3; tier++)
+            {
+                var y = 10 + tier * 17;
+                var halfWidth = 30 - tier * 6;
+                dc.DrawGeometry(tier == 0 ? TreeGreenBrush : TreeGreenLightBrush, null,
+                    Polygon(new Point(-halfWidth, y), new Point(halfWidth, y), new Point(0, y + 32)));
+            }
+
+            for (var tier = 0; tier < 3; tier++)
+            {
+                var y = 22 + tier * 18;
+                var halfWidth = 20 - tier * 6;
+                var strand = CreatePath(new Point(-halfWidth, y), false, false, context =>
+                    context.BezierTo(new Point(halfWidth, y),
+                        new Point(-halfWidth / 3, y - 4), new Point(halfWidth / 3, y - 4), true, false));
+                dc.DrawGeometry(null, TreeStrandPen, strand);
+            }
+        }
+
+        drawing.Freeze();
+        return drawing;
+    }
+
+    private static StreamGeometry CreateTreeStarGeometry()
+    {
         var starPoints = Enumerable.Range(0, 10).Select(i =>
         {
             var angle = Math.PI / 2 + i * Math.PI / 5;
             var radius = i % 2 == 0 ? 5 : 2.2;
             return new Point(Math.Cos(angle) * radius, 76 + Math.Sin(angle) * radius);
         }).ToArray();
-        dc.DrawGeometry(GoldBrush, null, Polygon(starPoints));
-        dc.Pop();
+        return Polygon(starPoints);
     }
 
     private void DrawLights(DrawingContext dc, double width)
     {
         var top = Math.Min(ActualHeight - 12, _lightTop);
+        EnsureLightWiring(width, top);
+        dc.DrawDrawing(_lightWiringArtwork!);
+
+        for (var index = 0; index < _lightBulbPositions.Length; index++)
+        {
+            var point = _lightBulbPositions[index];
+            var brightness = 0.45 + 0.55 * (0.5 + 0.5 * Math.Sin(_elapsed * 2 - index * 0.55));
+            dc.PushOpacity(brightness);
+            dc.DrawImage(LightBulbSprites[index % LightBulbSprites.Length],
+                new Rect(point.X - 18, point.Y - 18, 36, 36));
+            dc.Pop();
+        }
+    }
+
+    private void EnsureLightWiring(double width, double top)
+    {
+        if (_lightWiringArtwork is not null && _lightCacheWidth == width && _lightCacheTop == top)
+            return;
+
         var loopCount = Math.Max(1, (int)Math.Round(width / 280));
         var loopWidth = width / loopCount;
         const double drop = 58;
@@ -328,38 +425,40 @@ internal sealed class SnowOverlayView : FrameworkElement
             return top - 4 * drop * t * (1 - t);
         }
 
-        var cable = new StreamGeometry();
-        using (var context = cable.Open())
+        var artwork = new DrawingGroup();
+        var bulbPositions = new List<Point>();
+        using (var dc = artwork.Open())
         {
-            context.BeginFigure(new Point(0, top), false, false);
-            for (var loop = 0; loop < loopCount; loop++)
+            var cable = new StreamGeometry();
+            using (var context = cable.Open())
             {
-                var start = loop * loopWidth;
-                context.BezierTo(new Point(start + loopWidth, top),
-                    new Point(start + loopWidth / 3, top - 4 * drop / 3),
-                    new Point(start + 2 * loopWidth / 3, top - 4 * drop / 3), true, false);
+                context.BeginFigure(new Point(0, top), false, false);
+                for (var loop = 0; loop < loopCount; loop++)
+                {
+                    var start = loop * loopWidth;
+                    context.BezierTo(new Point(start + loopWidth, top),
+                        new Point(start + loopWidth / 3, top - 4 * drop / 3),
+                        new Point(start + 2 * loopWidth / 3, top - 4 * drop / 3), true, false);
+                }
+            }
+            cable.Freeze();
+            dc.DrawGeometry(null, LightWirePen, cable);
+
+            for (var x = 14d; x < width; x += 28)
+            {
+                var anchorY = CableY(x);
+                var y = anchorY - 11;
+                dc.DrawLine(LightWirePen, new Point(x, y + 4), new Point(x, anchorY));
+                dc.DrawRoundedRectangle(GreenWireBrush, null, new Rect(x - 3, y + 2, 6, 5), 1, 1);
+                bulbPositions.Add(new Point(x, y));
             }
         }
-        cable.Freeze();
-        dc.DrawGeometry(null, new Pen(GreenWireBrush, 2), cable);
 
-        var index = 0;
-        for (var x = 14d; x < width; x += 28, index++)
-        {
-            var anchorY = CableY(x);
-            var y = anchorY - 11;
-            var brightness = 0.45 + 0.55 * (0.5 + 0.5 * Math.Sin(_elapsed * 2 - index * 0.55));
-            var color = LightBrushes[index % LightBrushes.Length];
-            dc.DrawLine(new Pen(GreenWireBrush, 2), new Point(x, y + 4), new Point(x, anchorY));
-            dc.DrawRoundedRectangle(GreenWireBrush, null, new Rect(x - 3, y + 2, 6, 5), 1, 1);
-            DrawGlow(dc, new Point(x, y), color, brightness, 15, 10, 7);
-            dc.PushOpacity(brightness);
-            dc.DrawEllipse(color, null, new Point(x, y), 4, 6);
-            dc.Pop();
-            dc.PushOpacity(0.65 * brightness);
-            dc.DrawEllipse(Brushes.White, null, new Point(x - 1, y + 2), 1, 1.5);
-            dc.Pop();
-        }
+        artwork.Freeze();
+        _lightWiringArtwork = artwork;
+        _lightBulbPositions = bulbPositions.ToArray();
+        _lightCacheWidth = width;
+        _lightCacheTop = top;
     }
 
     private void DrawSantaFlyby(DrawingContext dc, double width, double height)
@@ -371,91 +470,67 @@ internal sealed class SnowOverlayView : FrameworkElement
         var desktop = Forms.Screen.AllScreens.Select(screen => screen.Bounds)
             .Aggregate(PixelRectangle.Union);
         var x = (desktop.Left - 650 + (desktop.Width + 1300) * phase / 24 - _screen.Bounds.Left) / _windowScaleX;
-        var globalY = desktop.Top + 205 + 8 * Math.Sin(phase * 1.5);
+        if (x < -420 || x > width + 280)
+            return;
+
+        var globalY = desktop.Top + 320 + 8 * Math.Sin(phase * 1.5);
         var y = height - (globalY - _screen.Bounds.Top) / _windowScaleY;
         dc.PushTransform(new MatrixTransform(new Matrix(0.8, 0, 0, 0.8, x, y)));
 
-        for (var i = 0; i < 20; i++)
+        for (var i = 0; i < 28; i++)
         {
             var sparkleY = 12 + 9 * Math.Sin(i * 2.4 + phase * 0.8);
-            var opacity = (1 - i / 20d) * (0.25 + 0.2 * Math.Sin(phase * 2 + i));
-            dc.PushOpacity(Math.Max(0.05, opacity));
+            var opacity = (1 - i / 28d) * (0.25 + 0.2 * Math.Sin(phase * 2 + i));
+            dc.PushOpacity(opacity);
             dc.DrawEllipse(CreamBrush, null, new Point(-28 - i * 9, sparkleY), i % 5 == 0 ? 2 : 1, i % 5 == 0 ? 2 : 1);
             dc.Pop();
         }
 
-        var reins = new StreamGeometry();
-        using (var context = reins.Open())
-        {
-            context.BeginFigure(new Point(103, 82), false, false);
-            context.BezierTo(new Point(414, 93), new Point(215, 45), new Point(320, 66), true, false);
-        }
-        reins.Freeze();
-        dc.DrawGeometry(null, new Pen(GoldBrush, 1), reins);
+        dc.DrawGeometry(null, SantaReinsPen, SantaReinsGeometry);
+        var poseIndex = (int)(phase * 4.5 / (2 * Math.PI) * ReindeerPoses.Length) % ReindeerPoses.Length;
         for (var i = 0; i < 2; i++)
         {
             var dx = 199 + i * 122;
             var dy = 18 + i * 13 + 2 * Math.Sin(phase * 4 + i);
             dc.PushTransform(new TranslateTransform(dx, dy));
-            dc.DrawEllipse(CharcoalBrush, null, new Point(42, 55), 30, 12);
-            dc.DrawGeometry(CharcoalBrush, null,
-                Polygon(new Point(58, 60), new Point(72, 90), new Point(65, 104),
-                    new Point(80, 95), new Point(96, 87), new Point(99, 82),
-                    new Point(83, 80), new Point(58, 45)));
-            for (var leg = 0; leg < 4; leg++)
-            {
-                var lx = 9 + leg % 2 * 45;
-                var stride = 11 * Math.Sin(phase * 4.5 + leg * 1.8);
-                DrawSegment(dc, new Point(lx, 49), new Point(lx + stride - 7, 23), CharcoalBrush, 3);
-                DrawSegment(dc, new Point(lx + stride - 7, 23),
-                    new Point(lx + stride + (leg % 2 == 0 ? -23 : 21), 13), CharcoalBrush, 3);
-            }
-            DrawSegment(dc, new Point(77, 95), new Point(69, 132), GoldBrush, 1.2);
-            DrawSegment(dc, new Point(69, 118), new Point(47, 130), GoldBrush, 1.1);
+            dc.DrawDrawing(ReindeerPoses[poseIndex]);
             dc.Pop();
         }
 
-        dc.DrawEllipse(CharcoalBrush, null, new Point(12, 59), 29, 34);
-        dc.DrawGeometry(SantaRedBrush, null, Polygon(new Point(18, 37), new Point(45, 108),
-            new Point(70, 96), new Point(85, 84), new Point(104, 81), new Point(104, 75),
-            new Point(79, 76), new Point(65, 86), new Point(93, 37)));
-        dc.DrawEllipse(FaceBrush, null, new Point(55, 119), 13, 13);
-        dc.DrawGeometry(CreamBrush, null, Polygon(new Point(45, 124), new Point(70, 113),
-            new Point(63, 96), new Point(44, 88), new Point(33, 100)));
-        dc.DrawGeometry(SantaRedBrush, null, Polygon(new Point(39, 136), new Point(14, 150),
-            new Point(68, 138), new Point(63, 127)));
-        dc.DrawLine(new Pen(CreamBrush, 4), new Point(39, 136), new Point(67, 138));
-        dc.DrawEllipse(CreamBrush, null, new Point(13, 150), 3, 3);
-
-        var sleigh = new StreamGeometry();
-        using (var context = sleigh.Open())
-        {
-            context.BeginFigure(new Point(-31, 58), true, true);
-            context.BezierTo(new Point(93, 19), new Point(-12, 13), new Point(40, 8), true, false);
-            context.BezierTo(new Point(133, 62), new Point(126, 22), new Point(140, 44), true, false);
-            context.BezierTo(new Point(98, 40), new Point(112, 46), new Point(116, 34), true, false);
-            context.LineTo(new Point(5, 40), true, false);
-            context.LineTo(new Point(-17, 63), true, false);
-        }
-        sleigh.Freeze();
-        dc.DrawGeometry(SantaDarkRedBrush, new Pen(GoldBrush, 1.5), sleigh);
-        DrawSegment(dc, new Point(-30, 10), new Point(120, 7), GoldBrush, 2);
+        dc.DrawDrawing(SantaArtwork);
+        dc.DrawGeometry(null, SantaFlourishPen, SantaFlourishGeometry);
+        dc.DrawGeometry(null, SantaAccentPen, SantaLeftAccentGeometry);
+        dc.DrawGeometry(null, SantaAccentPen, SantaRightAccentGeometry);
+        dc.DrawGeometry(null, SantaRunnerPen, SantaRunnerGeometry);
         dc.Pop();
     }
 
-    private void DrawCleaner(DrawingContext dc, double x, double y, double direction)
+    private static StreamGeometry CreatePath(Point start, bool filled, bool closed,
+        Action<StreamGeometryContext> addSegments)
     {
-        dc.DrawRoundedRectangle(RedBrush, null, new Rect(x - 6, y + 7, 12, 13), 4, 4);
-        dc.DrawEllipse(FaceBrush, null, new Point(x, y + 24), 5, 5);
-        dc.DrawGeometry(SantaRedBrush, null,
-            Polygon(new Point(x - 6, y + 26), new Point(x + 5, y + 26), new Point(x - 2, y + 35)));
-        dc.DrawEllipse(Brushes.White, null, new Point(x - 2, y + 35), 2, 2);
-        DrawSegment(dc, new Point(x - 3, y + 8), new Point(x - 4, y + 1), CharcoalBrush, 2);
-        DrawSegment(dc, new Point(x + 3, y + 8), new Point(x + 5, y + 1), CharcoalBrush, 2);
-        DrawSegment(dc, new Point(x + direction * 4, y + 16),
-            new Point(x + direction * 17, y + 1), CharcoalBrush, 2);
-        dc.DrawRoundedRectangle(TrunkBrush, null,
-            new Rect(x + direction * 17 - 4, y, 8, 3), 1, 1);
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            context.BeginFigure(start, filled, closed);
+            addSegments(context);
+        }
+        geometry.Freeze();
+        return geometry;
+    }
+
+    private static void DrawFilledPath(DrawingContext dc, StreamGeometry geometry, Brush fill)
+    {
+        dc.DrawGeometry(fill, new Pen(SantaOutlineBrush, 0.7), geometry);
+    }
+
+    private static void DrawStroke(DrawingContext dc, Point[] points, Brush brush, double width)
+    {
+        var geometry = CreatePath(points[0], false, false, context =>
+        {
+            foreach (var point in points.Skip(1))
+                context.LineTo(point, true, false);
+        });
+        dc.DrawGeometry(null, RoundedPen(brush, width), geometry);
     }
 
     private void DrawWindowSnow(DrawingContext dc, Rect edge)
@@ -477,7 +552,132 @@ internal sealed class SnowOverlayView : FrameworkElement
         dc.DrawGeometry(FrozenBrush(230, 255, 255, 255), null, snow);
     }
 
-    private List<Rect> FindWindowEdges(double width, double height)
+    private static DrawingGroup CreateReindeerArtwork()
+    {
+        var drawing = new DrawingGroup();
+        using (var dc = drawing.Open())
+        {
+            var deer = CreatePath(new Point(0, 53), true, true, context =>
+            {
+                context.BezierTo(new Point(52, 62), new Point(-6, 73), new Point(35, 65), true, false);
+                context.BezierTo(new Point(72, 91), new Point(65, 68), new Point(61, 88), true, false);
+                context.LineTo(new Point(65, 105), true, false);
+                context.LineTo(new Point(80, 96), true, false);
+                context.LineTo(new Point(96, 88), true, false);
+                context.LineTo(new Point(99, 83), true, false);
+                context.LineTo(new Point(83, 81), true, false);
+                context.BezierTo(new Point(59, 45), new Point(75, 77), new Point(78, 52), true, false);
+                context.BezierTo(new Point(0, 53), new Point(35, 42), new Point(13, 37), true, false);
+            });
+            DrawFilledPath(dc, deer, CharcoalBrush);
+            DrawStroke(dc, [new Point(1, 57), new Point(-11, 65)], CharcoalBrush, 3);
+            for (var side = 0; side < 2; side++)
+            {
+                var antlerX = 72 + side * 7;
+                DrawStroke(dc, [new Point(antlerX, 94), new Point(antlerX - 8, 112), new Point(antlerX - 5, 132)], SantaGoldBrush, 1.4);
+                DrawStroke(dc, [new Point(antlerX - 8, 110), new Point(antlerX - 22, 118), new Point(antlerX - 27, 130)], SantaGoldBrush, 1.1);
+                DrawStroke(dc, [new Point(antlerX - 7, 120), new Point(antlerX + 3, 129)], SantaGoldBrush, 1.1);
+            }
+            DrawStroke(dc, [new Point(63, 67), new Point(77, 74)], SantaGoldBrush, 1.5);
+            dc.DrawEllipse(CreamBrush, null, new Point(83.75, 89.75), 0.75, 0.75);
+        }
+        drawing.Freeze();
+        return drawing;
+    }
+
+    private static DrawingGroup[] CreateReindeerPoses()
+    {
+        const int poseCount = 48;
+        return Enumerable.Range(0, poseCount).Select(poseIndex =>
+        {
+            var gaitPhase = poseIndex * 2 * Math.PI / poseCount;
+            var drawing = new DrawingGroup();
+            using (var dc = drawing.Open())
+            {
+                for (var leg = 0; leg < 4; leg++)
+                {
+                    var lx = 9 + leg % 2 * 45;
+                    var stride = 11 * Math.Sin(gaitPhase + leg * 1.8);
+                    var limb = CreatePath(new Point(lx, 49), false, false, context =>
+                    {
+                        context.BezierTo(new Point(lx + stride - 7, 23),
+                            new Point(lx + stride, 39), new Point(lx + stride - 10, 30), true, false);
+                        context.LineTo(new Point(lx + stride + (leg % 2 == 0 ? -23 : 21), 13), true, false);
+                    });
+                    dc.DrawGeometry(null, RoundedPen(leg < 2 ? SantaOutlineBrush : CharcoalBrush, leg < 2 ? 2 : 3), limb);
+                }
+                dc.DrawDrawing(ReindeerArtwork);
+            }
+            drawing.Freeze();
+            return drawing;
+        }).ToArray();
+    }
+
+    private static DrawingGroup CreateSantaArtwork()
+    {
+        var drawing = new DrawingGroup();
+        using (var dc = drawing.Open())
+        {
+            dc.DrawEllipse(CharcoalBrush, null, new Point(12.5, 60), 27.5, 33);
+            var coat = CreatePath(new Point(18, 37), true, true, context =>
+            {
+                context.BezierTo(new Point(45, 108), new Point(29, 67), new Point(24, 99), true, false);
+                context.BezierTo(new Point(70, 96), new Point(52, 118), new Point(67, 110), true, false);
+                context.LineTo(new Point(85, 84), true, false);
+                context.LineTo(new Point(104, 81), true, false);
+                context.LineTo(new Point(104, 75), true, false);
+                context.LineTo(new Point(79, 76), true, false);
+                context.LineTo(new Point(65, 86), true, false);
+                context.BezierTo(new Point(93, 37), new Point(66, 56), new Point(88, 57), true, false);
+            });
+            DrawFilledPath(dc, coat, SantaRedBrush);
+            DrawStroke(dc, [new Point(46, 99), new Point(41, 75), new Point(36, 46)], SantaOutlineBrush, 1);
+            DrawStroke(dc, [new Point(100, 78), new Point(108, 78)], CharcoalBrush, 5);
+
+            var profile = CreatePath(new Point(44, 126), true, true, context =>
+            {
+                context.BezierTo(new Point(65, 132), new Point(48, 145), new Point(65, 145), true, false);
+                context.LineTo(new Point(65, 124), true, false);
+                context.LineTo(new Point(73, 119), true, false);
+                context.LineTo(new Point(66, 116), true, false);
+                context.LineTo(new Point(64, 108), true, false);
+                context.LineTo(new Point(45, 106), true, false);
+            });
+            DrawFilledPath(dc, profile, FaceBrush);
+            var beard = CreatePath(new Point(45, 124), true, true, context =>
+            {
+                context.BezierTo(new Point(70, 113), new Point(47, 113), new Point(57, 114), true, false);
+                context.BezierTo(new Point(33, 86), new Point(68, 97), new Point(44, 88), true, false);
+                context.BezierTo(new Point(45, 124), new Point(40, 99), new Point(35, 114), true, false);
+            });
+            DrawFilledPath(dc, beard, CreamBrush);
+            DrawStroke(dc, [new Point(62, 126), new Point(65, 126)], CharcoalBrush, 1);
+
+            var hat = CreatePath(new Point(39, 136), true, true, context =>
+            {
+                context.BezierTo(new Point(14, 150), new Point(40, 163), new Point(20, 163), true, false);
+                context.BezierTo(new Point(68, 138), new Point(41, 175), new Point(66, 162), true, false);
+            });
+            DrawFilledPath(dc, hat, SantaRedBrush);
+            DrawStroke(dc, [new Point(39, 136), new Point(67, 138)], CreamBrush, 4);
+            dc.DrawEllipse(CreamBrush, null, new Point(13, 150), 3, 3);
+
+            var sleigh = CreatePath(new Point(-31, 58), true, true, context =>
+            {
+                context.BezierTo(new Point(93, 19), new Point(-12, 13), new Point(40, 8), true, false);
+                context.BezierTo(new Point(133, 62), new Point(126, 22), new Point(140, 44), true, false);
+                context.BezierTo(new Point(98, 40), new Point(112, 46), new Point(116, 34), true, false);
+                context.LineTo(new Point(5, 40), true, false);
+                context.LineTo(new Point(-17, 63), true, false);
+            });
+            DrawFilledPath(dc, sleigh, SantaDarkRedBrush);
+        }
+        drawing.Freeze();
+        return drawing;
+    }
+
+    private List<Rect> FindWindowEdges(double width, double height, double actualHeight,
+        double scaleX, double scaleY)
     {
         var edges = new List<Rect>();
         var occluders = new List<PixelRectangle>();
@@ -492,11 +692,10 @@ internal sealed class SnowOverlayView : FrameworkElement
                 return true;
 
             var rect = PixelRectangle.FromLTRB(nativeRect.Left, nativeRect.Top, nativeRect.Right, nativeRect.Bottom);
-            if (rect.Width <= 250 || rect.Height <= 150 ||
-                !rect.IntersectsWith(screenBounds))
+            if (rect.Width <= 250 || rect.Height <= 150 || !rect.IntersectsWith(screenBounds))
                 return true;
 
-            var topY = (rect.Top - screenBounds.Top) / _windowScaleY;
+            var topY = (rect.Top - screenBounds.Top) / scaleY;
             var left = Math.Max(rect.Left, screenBounds.Left);
             var right = Math.Min(rect.Right, screenBounds.Right);
             if (topY > 24 && topY <= height)
@@ -524,9 +723,9 @@ internal sealed class SnowOverlayView : FrameworkElement
 
                 foreach (var segment in segments.Where(segment => segment.Right - segment.Left > 45))
                 {
-                    var x = (segment.Left - screenBounds.Left) / _windowScaleX;
-                    var y = Math.Min(height - 8, ActualHeight - topY);
-                    edges.Add(new Rect(x, y, (segment.Right - segment.Left) / _windowScaleX, 0));
+                    var x = (segment.Left - screenBounds.Left) / scaleX;
+                    var y = Math.Min(height - 8, actualHeight - topY);
+                    edges.Add(new Rect(x, y, (segment.Right - segment.Left) / scaleX, 0));
                 }
             }
             occluders.Add(rect);
@@ -535,6 +734,21 @@ internal sealed class SnowOverlayView : FrameworkElement
         EnumWindows(callback, IntPtr.Zero);
         GC.KeepAlive(callback);
         return edges;
+    }
+
+    private void DrawCleaner(DrawingContext dc, double x, double y, double direction)
+    {
+        dc.DrawRoundedRectangle(RedBrush, null, new Rect(x - 6, y + 7, 12, 13), 4, 4);
+        dc.DrawEllipse(FaceBrush, null, new Point(x, y + 24), 5, 5);
+        dc.DrawGeometry(SantaRedBrush, null,
+            Polygon(new Point(x - 6, y + 26), new Point(x + 5, y + 26), new Point(x - 2, y + 35)));
+        dc.DrawEllipse(Brushes.White, null, new Point(x - 2, y + 35), 2, 2);
+        DrawSegment(dc, new Point(x - 3, y + 8), new Point(x - 4, y + 1), CharcoalBrush, 2);
+        DrawSegment(dc, new Point(x + 3, y + 8), new Point(x + 5, y + 1), CharcoalBrush, 2);
+        DrawSegment(dc, new Point(x + direction * 4, y + 16),
+            new Point(x + direction * 17, y + 1), CharcoalBrush, 2);
+        dc.DrawRoundedRectangle(TrunkBrush, null,
+            new Rect(x + direction * 17 - 4, y, 8, 3), 1, 1);
     }
 
     private (double X, double Direction) CleanerPosition(double width)
@@ -552,23 +766,73 @@ internal sealed class SnowOverlayView : FrameworkElement
         return Math.Min((int)(fraction * 100), 99);
     }
 
-    private static void DrawGlow(DrawingContext dc, Point point, Brush color, double brightness, params double[] radii)
+    private static void DrawTreeGlow(DrawingContext dc, Point point, Brush color, double brightness)
     {
-        foreach (var radius in radii)
+        var sprite = ReferenceEquals(color, RedBrush) ? RedGlowSprite : GoldGlowSprite;
+        dc.PushOpacity(brightness);
+        dc.DrawImage(sprite, new Rect(point.X - 10, point.Y - 10, 20, 20));
+        dc.Pop();
+    }
+
+    private static BitmapSource CreateLightBulbSprite(Brush color)
+    {
+        const int size = 36;
+        var center = new Point(size / 2, size / 2);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
         {
-            dc.PushOpacity(0.08 * brightness);
-            dc.DrawEllipse(color, null, point, radius, radius);
+            dc.PushOpacity(0.1);
+            dc.DrawEllipse(color, null, center, 15, 15);
+            dc.Pop();
+            dc.DrawEllipse(color, null, center, 4, 6);
+            dc.PushOpacity(0.65);
+            dc.DrawEllipse(Brushes.White, null, new Point(center.X - 1, center.Y + 2), 1, 1.5);
             dc.Pop();
         }
-        dc.PushOpacity(brightness);
-        dc.DrawEllipse(color, null, point, 1.5, 1.5);
-        dc.Pop();
+
+        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static BitmapSource CreateGlowSprite(Brush color, double radius)
+    {
+        var size = (int)Math.Ceiling(radius * 2 + 2);
+        var center = new Point(size / 2, size / 2);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushOpacity(0.1);
+            dc.DrawEllipse(color, null, center, radius, radius);
+            dc.Pop();
+            dc.DrawEllipse(color, null, center, 1.5, 1.5);
+        }
+
+        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
     }
 
     private static void DrawSegment(DrawingContext dc, Point start, Point end, Brush brush, double width)
     {
         dc.DrawLine(new Pen(brush, width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
             start, end);
+    }
+
+    private static Pen RoundedPen(Brush brush, double width) => new(brush, width)
+    {
+        StartLineCap = PenLineCap.Round,
+        EndLineCap = PenLineCap.Round,
+        LineJoin = PenLineJoin.Round
+    };
+
+    private static Pen FrozenPen(Brush brush, double width)
+    {
+        var pen = RoundedPen(brush, width);
+        pen.Freeze();
+        return pen;
     }
 
     private static StreamGeometry Polygon(params Point[] points)
