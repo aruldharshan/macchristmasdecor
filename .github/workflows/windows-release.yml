@@ -1,0 +1,38 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish self-contained Windows app
+        run: >-
+          dotnet publish Windows/ChristmasSnow.Windows/ChristmasSnow.Windows.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -o publish
+      - name: Package Windows app
+        run: Compress-Archive -Path publish/* -DestinationPath Christmas-Snow-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Christmas-Snow-Windows-x64
+          path: Christmas-Snow-Windows-x64.zip
+      - name: Attach app to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Christmas-Snow-Windows-x64.zip

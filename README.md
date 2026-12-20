@@ -1,172 +1,129 @@
-# Mac Christmas Decor
+# ❄️ Christmas Snow for macOS
 
-A native, click-through Christmas overlay for your Mac. Snow falls over your
-desktop and apps, lights hang across your displays, and Santa occasionally
-flies past with his reindeer.
+<p align="center">
+  A festive, see-through holiday overlay for your Mac.
+</p>
 
-Built with Swift, AppKit, and Core Graphics. No browser extension, server,
-third-party packages, or image downloads are needed.
+<p align="center">
+  <a href="https://github.com/aruldharshan/macchristmasdecor/releases/latest/download/Christmas-Snow-macOS-universal.zip"><strong>⬇️ Download the latest app</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/aruldharshan/macchristmasdecor/releases/latest">Release notes</a>
+</p>
 
-## Features
+<p align="center">
+  macOS 12+ &nbsp;·&nbsp; Apple Silicon and Intel &nbsp;·&nbsp; Built with Swift and AppKit
+</p>
 
-- Falling snow that keeps running when browser windows are minimized.
-- Accumulating snow and a little animated snow-clearing character.
-- Five trees per screen, with uneven randomized positions, glowing stars,
-  and softly pulsing red-and-gold lights.
-- Hanging U-shaped lights with a flowing glow pattern.
-- A burgundy-and-antique-gold Santa sleigh flyby with animated reindeer.
-- Snow trim on visible app-window tops, including on extended displays.
-- Click-through overlay windows that do not steal keyboard focus.
-- A snowflake menu-bar item to pause, resume, or quit.
+Snow falls over your desktop and open apps, with glowing lights, decorated
+trees, and an occasional Santa-and-reindeer flyby. The overlay is click-through,
+so you can keep using your Mac normally.
 
-## Requirements
+## What’s included
 
-- macOS. The build targets macOS 12 or later; runtime testing has been on macOS 26.
-- Xcode Command Line Tools or Xcode, including the Swift compiler.
-- Git to clone the repository.
+- Falling snow, with a little animated character that clears accumulated snow.
+- Five trees on each display, arranged unevenly and decorated with glowing lights.
+- Animated U-shaped hanging lights.
+- Occasional Santa and reindeer flybys.
+- Snow trim on visible app-window tops, including extended displays.
+- A menu-bar snowflake to pause, resume, or quit.
 
-The script builds for the Mac you run it on: Apple Silicon or Intel. It does
-not produce a universal binary.
+## Download and install
 
-## Build and run
+1. **[Download Christmas Snow](https://github.com/aruldharshan/macchristmasdecor/releases/latest/download/Christmas-Snow-macOS-universal.zip)**.
+2. Unzip the download.
+3. Move **Christmas Snow.app** into **Applications**, then open it.
+4. Find the snowflake in the menu bar to pause or quit the overlay.
 
-### 1. Install Apple's developer tools
+### Windows 10 and 11
 
-If you do not already have Xcode or Command Line Tools:
+The Windows app is a separate native build, with falling snow, decorated trees,
+hanging lights, Santa flybys, and a notification-area menu to pause or quit.
+When a Windows-enabled release is published, download
+[`Christmas-Snow-Windows-x64.zip`](https://github.com/aruldharshan/macchristmasdecor/releases/latest/download/Christmas-Snow-Windows-x64.zip),
+extract it, and run **ChristmasSnow.exe**. Use its snowflake notification-area
+icon to pause, resume, or quit. The self-contained build does not require a
+separate .NET installation.
+
+> **First launch:** This release is ad-hoc signed, not Developer ID signed or
+> notarized. macOS may block it or show a security warning. If you trust this
+> download, use the supported **Open Anyway** option in **System Settings →
+> Privacy & Security**. Do not disable Gatekeeper globally.
+
+## Build from source
+
+The included build script creates a universal app for Apple Silicon and Intel.
+You’ll need macOS 12 or later, Git, and Xcode Command Line Tools (or Xcode).
 
 ```sh
-xcode-select --install
-```
-
-Finish the installer before continuing. You can check the compiler with:
-
-```sh
-xcrun swiftc --version
-```
-
-### 2. Get the code
-
-```sh
+xcode-select --install # Skip if the tools are already installed
 git clone https://github.com/aruldharshan/macchristmasdecor.git
 cd macchristmasdecor
-```
-
-### 3. Build the app
-
-```sh
 bash build.sh
-```
-
-This creates `build/Christmas Snow.app`. Generated app bundles and binaries are
-not committed to the repository.
-
-### 4. Start decorating
-
-```sh
 open "build/Christmas Snow.app"
 ```
 
-There is no normal app window or Dock icon. Look for the **snowflake in the
-menu bar**. Snow and decorations appear over your desktop and open apps.
-Santa's first flyby begins approximately five seconds after launch and repeats
-every 75 seconds while the animation is running.
+To build the Windows version, use Windows 10/11 with the .NET 10 SDK:
 
-To keep the app outside the repository, open the build folder:
-
-```sh
-open build
+```powershell
+dotnet publish Windows/ChristmasSnow.Windows/ChristmasSnow.Windows.csproj `
+  -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -o publish
 ```
 
-Drag **Christmas Snow.app** into **Applications**, then launch it from there.
-The app runs independently of Terminal or your code editor.
+The app has no regular window or Dock icon. Its decorations appear after launch;
+use the menu-bar snowflake to control it. Santa’s first flyby starts about five
+seconds after launch and repeats every 75 seconds while animation is running.
 
-## Controls
+## Displays and behavior
 
-Click the **snowflake menu-bar icon**:
+Each connected display gets its own snow, trees, and lights. The overlay updates
+when the display arrangement changes. Snow at the bottom sits above the Dock’s
+reserved area when macOS reports one.
 
-| Action | Result |
+Full-screen apps, Spaces, Mission Control, auto-hidden Dock settings, and
+system-level windows can affect what the overlay covers. It is not intended to
+cover security prompts. The app does not automatically start at login.
+
+## Privacy
+
+The app has no networking, analytics, or account sign-in. It draws its graphics
+locally. To place snow trim along visible app windows, it reads window metadata
+such as positions and sizes through Core Graphics; it does not capture
+screenshots or read window contents. No Accessibility permission is requested.
+macOS privacy restrictions may limit access to window metadata.
+
+## Customize
+
+Edit [ChristmasSnow.swift](./ChristmasSnow.swift), quit the running app from the
+menu-bar snowflake, then rebuild with `bash build.sh`. If you installed a copy
+in Applications, replace it with the newly built app.
+
+| Decoration | Code to explore |
 | --- | --- |
-| Pause Snow | Hides the decorations and pauses animation. |
-| Resume Snow | Shows the decorations and resumes animation. |
-| Quit Christmas Snow | Stops the app and removes all decorations. |
-
-You can keep clicking, typing, and using your apps normally underneath the
-decorations. Closing or minimizing a browser does not quit the overlay.
-The app does not automatically start at login.
-
-## Extended displays
-
-The app creates a separate overlay for each connected screen and rebuilds
-overlays when the display configuration changes. Trees and hanging lights
-appear on each display. Santa follows a shared desktop-wide flight path.
-
-Snow at the bottom is offset above the Dock's reserved area. With an
-auto-hidden Dock, macOS may not reserve that space. Full-screen apps, Spaces,
-Mission Control, and system-level windows can affect overlay visibility;
-decorations are not intended to cover system security prompts.
-
-## Customize the decorations
-
-Edit [ChristmasSnow.swift](./ChristmasSnow.swift), quit the running app using
-the snowflake menu, and rebuild with `bash build.sh`. Then reopen the app.
-If you installed it in Applications, replace that copy with the new build.
-
-Useful places to start:
-
-| Setting | Where to edit |
-| --- | --- |
-| Snowflake count and speed | `SnowView.init` and the `Flake` values. |
-| Tree positions | `treePositions`: five normalized horizontal ranges, randomized once per overlay. |
-| Tree sizes and lights | The tree loop in `draw(_:)` and `drawTree(x:scale:)`. |
-| Hanging-light colors and U-shaped depth | `drawLights()`. |
-| Santa's size and flyby interval | The scale and timing in `drawSantaFlyby()`. |
-| Santa, sleigh, and reindeer styling | `drawSantaTeam(phase:)`. |
-| Maximum snow accumulation | The depth limit in `tick(_:)`. |
-
-## Privacy and permissions
-
-The application has no networking, analytics, or account sign-in. It draws its
-own graphics locally. To place snow trim, it reads on-screen window metadata
-(including positions and sizes) through Core Graphics; it does not capture
-screenshots or read window contents.
-
-No Accessibility permission is requested. Availability of window metadata
-depends on macOS privacy restrictions. If window-top trim is unavailable,
-the independent falling snow, trees, and lights can still run.
+| Snow amount and speed | `SnowView.init` and the `Flake` values |
+| Tree positions | `treePositions` |
+| Tree size and lights | `draw(_:)` and `drawTree(x:scale:)` |
+| Hanging lights | `drawLights()` |
+| Santa timing and appearance | `drawSantaFlyby()` and `drawSantaTeam(phase:)` |
+| Snow accumulation | The depth limit in `tick(_:)` |
 
 ## Troubleshooting
 
-**No decorations appear**
+- **No decorations:** Check that the app is running and not paused. Look for
+  the snowflake in the menu bar or its overflow area.
+- **Display changes:** Quit and reopen the app if overlays do not match the
+  current monitor arrangement.
+- **Compiler missing:** Install Command Line Tools and check with
+  `xcrun swiftc --version`.
+- **Higher CPU or battery use:** The overlay animates continuously at about
+  30 updates per second. Pause or quit it when you do not need it.
 
-- Confirm the app is running and select **Resume Snow** if paused.
-- Check the menu bar, including its overflow area if you use a menu-bar manager.
-- Quit and reopen the app after changing display arrangements.
-- If it has exited, check Console or `~/Library/Logs/DiagnosticReports` for a
-  `ChristmasSnow` crash report when reporting the issue.
-
-**The compiler cannot be found**
-
-Install Command Line Tools, finish its installer, and retry `xcrun swiftc --version`.
-If multiple Xcode installations are present, check `xcode-select -p` points to
-the developer tools you intend to use.
-
-**macOS warns about opening the app**
-
-The script uses local ad-hoc signing, not Apple Developer ID signing or
-notarization. Build from source on your own Mac. For a trusted downloaded copy,
-use macOS's supported **Open Anyway** flow in Privacy & Security if available.
-Do not disable Gatekeeper globally.
-
-**Fans or battery usage increase**
-
-This is a continuously animated overlay, running at roughly 30 updates per
-second. Pause or quit it when not needed, or reduce snowflake count in the source.
-
-## Project layout
+## Project files
 
 ```text
-ChristmasSnow.swift   Native overlay, animation, and menu-bar controls
+ChristmasSnow.swift   Overlay, animations, and menu-bar controls
 Info.plist            App bundle metadata
-build.sh              Build and locally sign the app
-build/                Generated app (ignored by Git)
+build.sh              Universal app build script
+Windows/              Windows 10/11 desktop app and release build
 ```
